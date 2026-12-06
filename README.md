@@ -32,24 +32,39 @@ The project is as much about **measuring** a small local RAG system honestly as 
 
 ## Evaluation
 
+### What the evaluation shows
+
+1. **Unanswerable questions are refused instead of answered with an invented fact:** 6 / 7 on the held-out set,
+   14 / 15 on the dev set. Most of them are near misses, where the topic is in the documents but the asked fact is not.
+2. **Ranking is the retrieval bottleneck.** The right page is often retrieved but ranked low: on the holdout,
+   Recall@10 is 11 / 18 while Recall@1 is 3 / 18 (MRR 0.341, n = 18). Questions that need two passages are rarely
+   covered in full (Recall@10 2 / 5 on the holdout, 1 / 10 on dev).
+3. **The similarity threshold does not separate near misses.** Scores of answerable and unanswerable questions
+   overlap: on the holdout, the threshold alone refuses 1 / 7 unanswerable questions at 0.65, and still 1 / 7 at 0.75,
+   where it already refuses 12 / 18 answerable ones.
+4. **The refusals come from the `NO_ANSWER` instruction in the prompt:** end to end 6 / 7 unanswerable questions
+   are refused, against 1 / 7 by the threshold. The same instruction makes the 3B generator over-cautious: it also
+   refuses 7 / 18 answerable holdout questions, the largest loss in the results.
+
 ### Final result: held-out test set
 
 25 questions never used during development (18 answerable, 7 unanswerable), run once with the frozen
 configuration (qwen2.5:3b at temperature 0, nomic-embed-text, cosine threshold 0.65, top 10).
-Source: [`eval/runs/holdout/RESULTS.md`](eval/runs/holdout/RESULTS.md).
+Source: [`eval/runs/holdout/RESULTS.md`](eval/runs/holdout/RESULTS.md). Shares with a base below 30 are given as
+fractions only.
 
 | Metric | Holdout (25) | Dev, for context (50) |
 |---|---|---|
-| **Unanswerable questions refused** | **6 of 7 (86%)** | 14 of 15 (93%) |
-| **Answerable questions refused (false refusals)** | **7 of 18 (39%)** | 6 of 35 (17%) |
-| Answerable questions answered | 11 of 18 (61%) | 29 of 35 (83%) |
-| **Answers judged correct** (of answered) | **5 of 11 (45%)** | 14 of 29 (48%) |
-| Answers judged faithful to retrieved passages (judge-only) | 7 of 11 (64%) | 16 of 29 (55%) |
-| Retrieval Recall@5 (answerable) | 8 of 18 (44%) | 19 of 35 (54%) |
-| Retrieval Recall@10 (answerable) | 11 of 18 (61%) | 22 of 35 (63%) |
-| Retrieval MRR | 0.341 | 0.482 |
-| Recall@10, multi-passage questions | 2 of 5 (40%) | 1 of 10 (10%) |
-| Errors | 0 of 25 | 0 of 50 |
+| **Unanswerable questions refused** | **6 / 7** | 14 / 15 |
+| **Answerable questions refused (false refusals)** | **7 / 18** | 6 / 35 (17%) |
+| Answerable questions answered | 11 / 18 | 29 / 35 (83%) |
+| **Answers judged correct** (of answered) | **5 / 11** | 14 / 29 |
+| Answers judged faithful to retrieved passages (judge-only) | 7 / 11 | 16 / 29 |
+| Retrieval Recall@5 (answerable; n = 18 / 35) | 8 / 18 | 19 / 35 (54%) |
+| Retrieval Recall@10 (answerable; n = 18 / 35) | 11 / 18 | 22 / 35 (63%) |
+| Retrieval MRR (answerable; n = 18 / 35) | 0.341 | 0.482 |
+| Recall@10, multi-passage questions (n = 5 / 10) | 2 / 5 | 1 / 10 |
+| Errors | 0 / 25 | 0 / 50 |
 | Latency per question (median / p95) | 2.9 s / 8.2 s | 3.8 s / 8.8 s |
 
 Dev numbers come from [`eval/runs/baseline/RESULTS.md`](eval/runs/baseline/RESULTS.md). The dev set was used to
@@ -61,7 +76,7 @@ percentage points, so small differences between the columns are noise.
 
 Answer correctness is scored by an LLM judge (Claude via the Claude Code CLI, blind, no tools, binary rubric).
 Requested as `sonnet`, the CLI reported the model **`claude-opus-5-5`** for every verdict. On 10 dev answers labelled
-by hand, the judge's `correct` verdict agreed **9 of 10, Cohen's kappa 0.80**. The one disagreement shows the judge is
+by hand, the judge's `correct` verdict agreed **9 / 10, Cohen's kappa 0.80**. The one disagreement shows the judge is
 slightly **more lenient**: it accepted an answer that gave the GDPR's 72-hour breach rule but left out its
 exception. The `faithful` verdict was not human-labelled and is **judge-only**.
 
@@ -86,18 +101,14 @@ exception. The `faithful` verdict was not human-labelled and is **judge-only**.
 
 ## Key findings
 
-- **The similarity threshold cannot separate near-miss questions.** Scores of answerable and unanswerable
-  questions overlap: on the holdout, the threshold alone refuses 1 of 7 unanswerable questions at 0.65, and raising
-  it to 0.75 still refuses only 1 of 7 while already refusing 12 of 18 answerable ones. Almost all correct
-  refusals come from the generator's explicit `NO_ANSWER` (6 of 7 end to end vs. 1 of 7 by threshold).
-- **The system is cautious.** It rarely invents an answer to an unanswerable question (1 of 7 holdout, 1 of 15 dev
-  were answered), but it often refuses answerable ones (7 of 18 holdout, 6 of 35 dev), and only about half of the
-  answers it gives are judged fully correct.
-- **The bottleneck is ranking and multi-passage questions.** The right page is often retrieved but ranked low
-  (holdout Recall@10 61% vs. Recall@1 17%, MRR 0.341). Questions that need two passages are rarely fully covered
-  (Recall@10 1 of 10 on dev, 2 of 5 on holdout).
+The threshold, ranking and refusal results are summarized under [What the evaluation shows](#what-the-evaluation-shows).
+Two further findings:
+
+- **About half of the given answers are fully correct.** The judge accepted 5 / 11 answered holdout questions and
+  14 / 29 on dev; typical failures are missing facts in multi-passage answers and wrong article numbers
+  ([EXPERIMENTS.md](EXPERIMENTS.md) E-000).
 - **nomic-embed-text task prefixes were measured and rejected.** With `search_document:` / `search_query:` prefixes,
-  dev Recall@5 fell from 19 to 17 of 35 and MRR from 0.482 to 0.414
+  dev Recall@5 fell from 19 / 35 to 17 / 35 and MRR from 0.482 to 0.414
   ([`eval/runs/prefixes/RESULTS.md`](eval/runs/prefixes/RESULTS.md), EXPERIMENTS.md E-001). The option remains,
   off by default.
 
