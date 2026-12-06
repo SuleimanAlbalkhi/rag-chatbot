@@ -142,13 +142,12 @@ Two further findings:
 
 ## Next steps
 
-- **Hybrid search** (BM25 + embeddings): legal text is full of exact terms and article numbers that keyword search
-  finds well.
-- **Reranker** (cross-encoder) on the top candidates, to fix ranking.
-- **Larger generator** (e.g. 7B–8B) to reduce false refusals and incomplete answers.
-- **Query rewriting** for follow-up questions and multi-passage questions.
-- **MCP server** exposing the stateless `answer()` API ([DECISIONS.md D-025](DECISIONS.md)).
-- **Docker** setup with Ollama as a service ([DECISIONS.md D-026](DECISIONS.md)).
+1. **Hybrid retrieval (BM25 + embeddings) and a cross-encoder reranker**, to fix ranking: legal text is full of exact
+   terms and article numbers that keyword search finds well. Confirmed on a new test set, because the current
+   holdout set has been used.
+2. **MCP server** over the stateless `answer()` function ([DECISIONS.md D-025](DECISIONS.md)).
+3. **Larger generator model** (7B–8B) to reduce false refusals and incomplete answers.
+4. **Query rewriting** for follow-up questions and multi-passage questions.
 
 Each change should be tried on the dev set first and confirmed on a new, unseen test set.
 
