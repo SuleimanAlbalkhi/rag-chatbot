@@ -1,0 +1,40 @@
+# App in a container, Ollama on the host (as in the ticket-pipeline project), vector store in a named volume.
+#
+#   docker compose build
+#   docker compose run --rm app python ingest.py      # once, and after adding PDFs (--reset to rebuild)
+#   docker compose up -d                              # http://localhost:8501
+#
+# Ollama must be running on the host with qwen2.5:3b and nomic-embed-text pulled. On Linux, start it with
+# OLLAMA_HOST=0.0.0.0 so the container can reach it; Docker Desktop (Windows/macOS) works with the default.
+
+services:
+  app:
+    build: .
+    image: rag-chatbot:local
+    # Bound to localhost only: the UI is not reachable from the LAN.
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      RAG_OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+      # Tracing stays off unless both keys are set in .env (see README, Observability).
+      LANGFUSE_PUBLIC_KEY: "${LANGFUSE_PUBLIC_KEY:-}"
+      LANGFUSE_SECRET_KEY: "${LANGFUSE_SECRET_KEY:-}"
+      LANGFUSE_BASE_URL: "${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}"
+      LANGFUSE_TRACING_ENVIRONMENT: "${LANGFUSE_TRACING_ENVIRONMENT:-docker}"
+      RAG_TRACING_HMAC_KEY: "${RAG_TRACING_HMAC_KEY:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # ChromaDB data survives container rebuilds.
+      - chroma_data:/data
+      # PDFs are read from the host, read-only.
+      - ./documents:/app/documents:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  chroma_data:

@@ -49,6 +49,11 @@ python ingest.py --reset --skip-failed   # ingest readable PDFs even if some fai
 # Start the chatbot UI (http://localhost:8501)
 streamlit run app.py
 
+# Docker (Ollama stays on the host; store in volume chroma_data; see DECISIONS.md D-028)
+docker compose build
+docker compose run --rm app python ingest.py
+docker compose up -d
+
 # Tests (offline, no Ollama needed) and lint
 pytest
 ruff check .

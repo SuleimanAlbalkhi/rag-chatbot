@@ -851,3 +851,42 @@ No Dockerfile or compose setup in this project phase. Listed as a next step.
   needs the local logs or a run with synthetic data and `RAG_TRACING_CAPTURE_CONTENT=1`.
 - The allowlist must be re-recorded after a Langfuse or LangChain upgrade; until then, new attributes are dropped.
 - The default `LANGFUSE_BASE_URL` is Langfuse Cloud (EU); masked metadata goes there once keys are set.
+
+---
+
+## D-028 — Docker: app in a container, Ollama on the host (supersedes D-026)
+
+- **Date:** 2026-12-06
+- **Status:** Accepted. Supersedes D-026 (Docker deferred); D-026 stays in the log as the earlier decision.
+
+**Decision**
+- `Dockerfile` (python:3.13-slim, non-root user, health check on Streamlit's `/_stcore/health`) runs the Streamlit
+  app; the same image runs ingestion (`docker compose run --rm app python ingest.py`).
+- `docker-compose.yml`: **Ollama stays on the host** and is reached via `host.docker.internal:11434`
+  (`extra_hosts: host-gateway`), as in the ticket-pipeline project. The ChromaDB store lives in the named volume
+  `chroma_data` (`/data/vector_store`); PDFs are mounted read-only from `./documents`. The port is bound to
+  `127.0.0.1` only.
+- The image sets `STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`, so the browser sends no Streamlit usage statistics.
+- Langfuse variables are passed through from `.env` with empty defaults, so tracing stays off (D-027).
+- CI builds the image on every push and runs a smoke test inside it (modules import, tracing off without keys).
+  The image is not pushed anywhere.
+
+**Alternatives**
+- Ollama as a second compose service (with GPU passthrough and model pulls in a volume).
+- Keep Docker deferred (D-026).
+- Separate images for ingestion and the app.
+
+**Rationale**
+- D-026 deferred Docker because it was already shown in another project. The README listed it as a gap, and a
+  reproducible start (one `docker compose` command, data in a volume) matters more to a reader than that argument.
+- Ollama on the host keeps GPU access simple on Windows and macOS (no GPU passthrough into a container), reuses the
+  models already pulled, and matches the ticket-pipeline setup.
+- A subdirectory of the volume as the store keeps `ingest.py --reset` working: it deletes and recreates
+  `/data/vector_store`, not the mount point itself.
+
+**Consequences**
+- On Linux, Ollama must listen on an address the container can reach (`OLLAMA_HOST=0.0.0.0`), which also exposes it
+  on the host's network interfaces; the README says so.
+- Still open from D-006 / D-020: no transitive lock file for the image's Python version, and `--reset` is not atomic
+  (review M3); stop the app container before `ingest.py --reset`.
+- The local (non-Docker) setup still uses Streamlit's default, which sends usage statistics from the browser.

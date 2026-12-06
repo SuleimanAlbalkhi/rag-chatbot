@@ -35,3 +35,18 @@ jobs:
         env:
           OLLAMA_HOST: http://127.0.0.1:1
         run: pytest
+
+  # The image must build on every push; it is not pushed anywhere. Ollama is not needed to build.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker build
+        run: docker build -t rag-chatbot:ci .
+
+      - name: Smoke test (modules import, tracing off without keys)
+        run: >
+          docker run --rm rag-chatbot:ci python -c
+          "import sys, rag_pipeline, observability;
+          assert observability.get_langfuse() is None; assert 'langfuse' not in sys.modules; print('ok')"

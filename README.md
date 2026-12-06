@@ -203,6 +203,8 @@ Each change should be tried on the dev set first and confirmed on a new, unseen 
 | UI             | Streamlit                            |
 | Evaluation     | own harness, Claude Code CLI judge   |
 | Tests / lint   | pytest, ruff, GitHub Actions         |
+| Deployment     | Docker Compose (Ollama on the host)  |
+| Tracing        | Langfuse, opt-in, content masked     |
 
 Design highlights: a **stateless core** (`RAGPipeline.answer(question, history=None)` returns
 `Result(answer, refused, sources, chunks, error)`), **explicit refusals** (`NO_ANSWER` → `refused=True`, no
@@ -225,6 +227,8 @@ rag-chatbot/
 ├── observability.py     # Opt-in Langfuse tracing with masked content (off without keys)
 ├── eval/                # Test sets, verifier, run/report/judge scripts, runs/ with all results
 ├── tests/               # Offline test suite (no Ollama needed)
+├── Dockerfile           # App image (Ollama stays on the host)
+├── docker-compose.yml   # App + ChromaDB volume, Ollama via host.docker.internal
 ├── REVIEW.md            # Code review findings
 ├── DECISIONS.md         # Decision log
 ├── EXPERIMENTS.md       # Evaluation runs and results
@@ -237,19 +241,42 @@ rag-chatbot/
 
 ## Setup
 
-### Prerequisites
+Two ways to run it: with Docker (below), or locally with Python (steps 1–5). Both use Ollama on your machine.
+
+### Quick start with Docker
+
+Ollama runs on the host, the app in a container; the ChromaDB data lives in a Docker volume.
+
+```bash
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+git clone https://github.com/SuleimanAlbalkhi/rag-chatbot.git
+cd rag-chatbot
+# put your PDFs into documents/
+docker compose build
+docker compose run --rm app python ingest.py     # add --reset to rebuild
+docker compose up -d                             # http://localhost:8501
+```
+
+The container reaches Ollama at `host.docker.internal:11434`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`
+so the container can reach it. The port is bound to `127.0.0.1` only, and Streamlit's usage statistics are turned off
+in the image. Design: [DECISIONS.md D-028](DECISIONS.md).
+
+### Local setup with Python
+
+#### Prerequisites
 
 - Python 3.12+ (tested on 3.13 and 3.14)
 - [Ollama](https://ollama.com/download) installed and running locally
 
-### 1. Pull required models
+#### 1. Pull required models
 
 ```bash
 ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 ```
 
-### 2. Clone and install
+#### 2. Clone and install
 
 ```bash
 git clone https://github.com/SuleimanAlbalkhi/rag-chatbot.git
@@ -259,11 +286,11 @@ source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### 3. Add your documents
+#### 3. Add your documents
 
 Place one or more text-based `.pdf` files into the `documents/` folder. Scanned PDFs need OCR first.
 
-### 4. Build the vector store
+#### 4. Build the vector store
 
 ```bash
 python ingest.py
@@ -283,7 +310,7 @@ python ingest.py --reset --skip-failed
 
 Stop the Streamlit app before `--reset`; on Windows the open store cannot be deleted.
 
-### 5. Start the app
+#### 5. Start the app
 
 ```bash
 streamlit run app.py
@@ -359,7 +386,7 @@ ruff check .
 ruff format .
 ```
 
-CI (GitHub Actions) runs lint, format check and tests on Python 3.12 and 3.13.
+CI (GitHub Actions) runs lint, format check and tests on Python 3.12 and 3.13, and builds the Docker image.
 
 ---
 
