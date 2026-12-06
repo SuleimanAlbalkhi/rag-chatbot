@@ -258,8 +258,10 @@ docker compose up -d                             # http://localhost:8501
 ```
 
 The container reaches Ollama at `host.docker.internal:11434`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`
-so the container can reach it. The port is bound to `127.0.0.1` only, and Streamlit's usage statistics are turned off
-in the image. Design: [DECISIONS.md D-028](DECISIONS.md).
+so the container can reach it. The port is bound to `127.0.0.1` only. Design: [DECISIONS.md D-028](DECISIONS.md).
+
+Streamlit sends usage statistics from the browser by default; this project turns them off in both setups
+(`.streamlit/config.toml` locally, an environment variable in the image).
 
 ### Local setup with Python
 

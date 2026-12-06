@@ -889,4 +889,5 @@ No Dockerfile or compose setup in this project phase. Listed as a next step.
   on the host's network interfaces; the README says so.
 - Still open from D-006 / D-020: no transitive lock file for the image's Python version, and `--reset` is not atomic
   (review M3); stop the app container before `ingest.py --reset`.
-- The local (non-Docker) setup still uses Streamlit's default, which sends usage statistics from the browser.
+- The local (non-Docker) setup turns the statistics off through the committed `.streamlit/config.toml`; the rest of
+  `.streamlit/` (e.g. `secrets.toml`) stays git-ignored. `tests/test_streamlit_config.py` guards both settings.
