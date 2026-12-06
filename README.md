@@ -116,19 +116,29 @@ Two further findings:
 
 ## Limitations
 
-- **Small, synthetic test sets:** 50 dev and 25 holdout questions, generated with Claude rather than collected from
-  real users; automatic checks and a review make them accurate, not representative. Differences of a few points
-  are noise.
-- **3B generator:** qwen2.5:3b is fast and local but over-cautious and often incomplete on multi-part questions.
-- **Prompt injection is mitigated, not fixed:** documents are delimited and treated as untrusted, links are rendered
-  inert, but a strong instruction planted in a PDF still steers the 3B model ([DECISIONS.md D-015](DECISIONS.md)).
-  Only ingest trusted PDFs.
-- **Questions come mostly from articles:** recitals and annexes are covered less.
-- **Cross-lingual weakness:** German questions over the English documents get lower retrieval scores; the test sets
-  are English only.
+- **Small, synthetic test sets.** The questions were generated with Claude and verified against the PDFs, not
+  collected from real users, so they are accurate but not representative. 50 dev and 25 holdout questions; one
+  holdout item is 6 or 14 percentage points. Next step: a new, larger test set (the holdout set has been used).
+- **3B generator.** A 3B model keeps memory low on local hardware (qwen2.5:3b: about 3.1 GB at an 8192-token
+  context, [D-017](DECISIONS.md)), but it is
+  over-cautious and often incomplete on multi-part questions: it refuses 7 / 18 answerable holdout questions, and
+  0 / 8 answered multi-passage dev questions were judged correct. Next step: a 7B–8B generator.
+- **Prompt injection.** Mitigated by a system prompt that marks passages as untrusted data, delimited passages with
+  tag-like text stripped, and links and images rendered inert in the UI; like in any LLM system, not fully
+  preventable. A strong instruction planted in a PDF still steered the 3B model in 5 / 5 tries
+  ([DECISIONS.md D-015](DECISIONS.md), [D-018](DECISIONS.md)). Only ingest trusted PDFs.
+- **Coverage of the test sets.** Questions were generated mostly from articles; 12 / 50 dev items cite a recital, and
+  annexes appear only as EHDS Annex I.
+- **German questions.** The corpus is English, so a German question is cross-lingual retrieval (German query
+  against English chunks, [DECISIONS.md D-002](DECISIONS.md)). On a small synthetic test PDF, relevant German
+  questions scored a cosine similarity of 0.46–0.49, below the 0.65 threshold and below off-topic questions
+  ([D-014](DECISIONS.md)); the test sets are English only, so this is not measured on the regulations. Next step:
+  German test questions before any change.
 - **No tracing or monitoring:** there is no request tracing, logging of retrieval scores per request, or usage
   telemetry beyond the evaluation runs.
-- Follow-up questions are retrieved on their own wording (no query rewriting), and scanned PDFs need OCR.
+- **Follow-up questions and scanned PDFs.** Retrieval uses only the current question's wording (no query rewriting),
+  so a follow-up such as "and paragraph 2?" is retrieved without its context; this is not measured yet. PDFs are
+  read with pypdf without OCR, so scanned PDFs need OCR first. Next step: query rewriting with multi-turn test cases.
 
 ---
 
