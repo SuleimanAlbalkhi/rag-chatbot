@@ -324,13 +324,10 @@ CI (GitHub Actions) runs lint, format check and tests on Python 3.12 and 3.13.
 
 ---
 
-## Related Project
-
-For a production-ready, multi-tenant version with authentication, PostgreSQL + pgvector, and a Next.js frontend:
-→ [Full-Stack RAG SaaS Platform](https://github.com/SuleimanAlbalkhi/Full-Stack-rag-chatbot)
-
----
-
 ## License
 
 MIT
+
+---
+
+**Suleiman Albalkhi** · AI Engineering & Process Automation
