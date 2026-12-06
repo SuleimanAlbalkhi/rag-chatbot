@@ -104,9 +104,9 @@ exception. The `faithful` verdict was not human-labelled and is **judge-only**.
 The threshold, ranking and refusal results are summarized under [What the evaluation shows](#what-the-evaluation-shows).
 Two further findings:
 
-- **About half of the given answers are fully correct.** The judge accepted 5 / 11 answered holdout questions and
-  14 / 29 on dev; typical failures are missing facts in multi-passage answers and wrong article numbers
-  ([EXPERIMENTS.md](EXPERIMENTS.md) E-000).
+- **Answer completeness is the next lever.** The judge accepted 5 / 11 answered holdout questions and 14 / 29 on
+  dev. Typical failures are missing facts in multi-passage answers, which follows from retrieval missing one of the
+  two passages, and wrong article numbers ([EXPERIMENTS.md](EXPERIMENTS.md) E-000).
 - **nomic-embed-text task prefixes were measured and rejected.** With `search_document:` / `search_query:` prefixes,
   dev Recall@5 fell from 19 / 35 to 17 / 35 and MRR from 0.482 to 0.414
   ([`eval/runs/prefixes/RESULTS.md`](eval/runs/prefixes/RESULTS.md), EXPERIMENTS.md E-001). The option remains,
@@ -117,16 +117,17 @@ Two further findings:
 ## Limitations
 
 - **Small, synthetic test sets.** The questions were generated with Claude and verified against the PDFs, not
-  collected from real users, so they are accurate but not representative. 50 dev and 25 holdout questions; one
-  holdout item is 6 or 14 percentage points. Next step: a new, larger test set (the holdout set has been used).
+  collected from real users, so they are accurate but not representative. 50 dev and 25 holdout questions.
+  Next step: a new, larger test set (the holdout set has been used).
 - **3B generator.** A 3B model keeps memory low on local hardware (qwen2.5:3b: about 3.1 GB at an 8192-token
-  context, [D-017](DECISIONS.md)), but it is
-  over-cautious and often incomplete on multi-part questions: it refuses 7 / 18 answerable holdout questions, and
-  0 / 8 answered multi-passage dev questions were judged correct. Next step: a 7B–8B generator.
+  context, [D-017](DECISIONS.md)), but it is over-cautious and often incomplete on multi-part questions: it refuses
+  7 / 18 answerable holdout questions. Next step: a 7B–8B generator.
 - **Prompt injection.** Mitigated by a system prompt that marks passages as untrusted data, delimited passages with
   tag-like text stripped, and links and images rendered inert in the UI; like in any LLM system, not fully
-  preventable. A strong instruction planted in a PDF still steered the 3B model in 5 / 5 tries
-  ([DECISIONS.md D-015](DECISIONS.md), [D-018](DECISIONS.md)). Only ingest trusted PDFs.
+  preventable. In a red-team test with a strong instruction planted in a PDF, the 3B model followed it in 5 / 5
+  tries; the mitigations reduce the impact (no clickable links or images in the UI), but a 3B model does not
+  reliably separate instructions from data ([DECISIONS.md D-015](DECISIONS.md), [D-018](DECISIONS.md)).
+  Only ingest trusted PDFs.
 - **Coverage of the test sets.** Questions were generated mostly from articles; 12 / 50 dev items cite a recital, and
   annexes appear only as EHDS Annex I.
 - **German questions.** The corpus is English, so a German question is cross-lingual retrieval (German query
