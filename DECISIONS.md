@@ -807,3 +807,47 @@ No Dockerfile or compose setup in this project phase. Listed as a next step.
 **Consequences**
 - Still open for a Docker phase: a transitive lock file for the image's Python version (D-006) and an atomic
   `--reset` / store location on a volume (review M3, D-020).
+
+---
+
+## D-027 — Opt-in tracing with Langfuse, content masked by default
+
+- **Date:** 2026-12-06
+- **Status:** Accepted
+
+**Decision**
+`observability.py` adds Langfuse tracing, following the pattern of the owner's ticket-pipeline project:
+- **Off unless both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set.** Without them the SDK is never
+  imported and no connection is opened. `tests/test_observability.py` checks this in a fresh process with all socket
+  connections blocked, and checks that one key alone does not enable tracing.
+- One trace per `RAGPipeline.answer()` call: a root span `rag-answer` with retrieval statistics (`retrieved`, `sent`,
+  `top_score`, `refused`, `error_kind`) and the LangChain spans of prompt and Ollama call (model, token counts, timings).
+- **Masked by default:** an export hook (`mask_otel_spans`) replaces input/output attributes with `[redacted]` and
+  deletes every attribute that is not on an allowlist (fail-closed). The allowlist was recorded from a real run
+  (langfuse 5.3.0, qwen2.5:3b, in-memory exporter). `RAG_TRACING_CAPTURE_CONTENT=1` turns masking off.
+- **IDs only as HMAC:** the Streamlit session id is sent as a truncated HMAC-SHA256 with `RAG_TRACING_HMAC_KEY`;
+  without the key no session reference is sent (no fallback to a plain hash or the raw id).
+- Tracing errors never break an answer: they are logged with the error type only and the request runs untraced.
+- `langfuse==5.3.0` is pinned in `requirements.txt` (v5, because this project is on langchain-core 1.x).
+
+**Alternatives**
+- No tracing; logs only (previous state, listed as a limitation).
+- OpenTelemetry directly with a self-chosen backend.
+- LangSmith instead of Langfuse (a different tool from the one used in the ticket-pipeline project).
+- Tracing on by default with content.
+
+**Rationale**
+- The project's promise is "fully local, no data leaving your machine". Opt-in with no SDK import keeps it true for
+  everyone who does not set keys, and is testable.
+- Masked-by-default and an allowlist mean an operator who enables tracing does not leak document text or questions
+  by accident; a new attribute from an SDK update is dropped rather than sent.
+- Langfuse can be self-hosted (`LANGFUSE_BASE_URL`), so tracing can stay on the operator's infrastructure; it is the
+  same tool and pattern as in the ticket-pipeline project.
+- Retrieval statistics per request (top score, refused) are what the evaluation showed matters (E-000, E-002).
+
+**Consequences**
+- `RAGPipeline.answer()` gains an optional `session_id`; the core stays stateless.
+- With masking on, traces show *that* a request was refused or slow, not *why* in terms of content; debugging content
+  needs the local logs or a run with synthetic data and `RAG_TRACING_CAPTURE_CONTENT=1`.
+- The allowlist must be re-recorded after a Langfuse or LangChain upgrade; until then, new attributes are dropped.
+- The default `LANGFUSE_BASE_URL` is Langfuse Cloud (EU); masked metadata goes there once keys are set.

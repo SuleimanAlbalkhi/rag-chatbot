@@ -102,6 +102,13 @@ list of `(question, answer)` pairs.
   links/URLs → inert code spans) before rendering.
 - Sidebar shows the configured models and retrieval settings.
 
+### Tracing (`observability.py`, opt-in)
+
+- Off unless `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are both set; then the SDK is not imported and no
+  connection is opened (tested in `tests/test_observability.py`). Keep it that way: never import `langfuse` elsewhere.
+- `answer()` runs inside `observability.trace_answer(session_id)`; content is masked by default, attributes are
+  allowlisted, the session id is sent only as an HMAC (`RAG_TRACING_HMAC_KEY`). See DECISIONS.md D-027.
+
 ### Error handling
 
 - `ModelUnavailableError` (`models.py`) → Ollama unreachable or a configured model not pulled; raised at startup.

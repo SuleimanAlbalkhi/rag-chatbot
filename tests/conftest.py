@@ -11,6 +11,7 @@ from langchain_core.runnables import RunnableLambda
 
 import config
 import models
+import observability
 
 
 class BagOfWordsEmbeddings(Embeddings):
@@ -70,6 +71,10 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "VECTOR_STORE_DIR", tmp_path / "store")
     monkeypatch.setattr(config, "DOCUMENTS_DIR", tmp_path / "docs")
     (tmp_path / "docs").mkdir()
+    # Tracing off, even if the developer's shell has Langfuse keys set.
+    monkeypatch.setattr(config, "LANGFUSE_PUBLIC_KEY", "")
+    monkeypatch.setattr(config, "LANGFUSE_SECRET_KEY", "")
+    observability.get_langfuse.cache_clear()
     return tmp_path
 
 

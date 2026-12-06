@@ -11,6 +11,7 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.vectorstores import VectorStore
 
 import config
+import observability
 from models import DISTANCE_SPACE, get_embeddings, get_llm, get_vector_store
 
 logger = logging.getLogger(__name__)
@@ -138,7 +139,14 @@ class RAGPipeline:
             if score >= config.SCORE_THRESHOLD
         ]
 
-    def answer(self, question: str, history: History | None = None) -> Result:
+    def answer(self, question: str, history: History | None = None, session_id: str | None = None) -> Result:
+        """`session_id` only groups traces when tracing is on (sent as an HMAC, see observability.py)."""
+        with observability.trace_answer(session_id) as trace:
+            result = self._answer(question, history, trace.callbacks)
+            trace.record(result)
+        return result
+
+    def _answer(self, question: str, history: History | None, callbacks: list) -> Result:
         if not question.strip():
             return Result(answer="Please ask a question.", refused=False, error="empty_question")
 
@@ -158,7 +166,8 @@ class RAGPipeline:
                     "passages": format_passages(passages),
                     "history": history_messages(recent),
                     "question": question,
-                }
+                },
+                config={"callbacks": callbacks},
             )
         except Exception as e:
             logger.exception("Generation failed")

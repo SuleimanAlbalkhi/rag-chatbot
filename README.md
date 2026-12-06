@@ -134,8 +134,6 @@ Two further findings:
   questions scored a cosine similarity of 0.46–0.49, below the 0.65 threshold and below off-topic questions
   ([D-014](DECISIONS.md)); the test sets are English only, so this is not measured on the regulations. Next step:
   German test questions before any change.
-- **No tracing or monitoring:** there is no request tracing, logging of retrieval scores per request, or usage
-  telemetry beyond the evaluation runs.
 - **Follow-up questions and scanned PDFs.** Retrieval uses only the current question's wording (no query rewriting),
   so a follow-up such as "and paragraph 2?" is retrieved without its context; this is not measured yet. PDFs are
   read with pypdf without OCR, so scanned PDFs need OCR first. Next step: query rewriting with multi-turn test cases.
@@ -224,6 +222,7 @@ rag-chatbot/
 ├── models.py            # Ollama model and vector-store factories, startup model check
 ├── config.py            # All settings, overridable with RAG_* environment variables
 ├── safe_markdown.py     # Neutralizes links/images before rendering model output
+├── observability.py     # Opt-in Langfuse tracing with masked content (off without keys)
 ├── eval/                # Test sets, verifier, run/report/judge scripts, runs/ with all results
 ├── tests/               # Offline test suite (no Ollama needed)
 ├── REVIEW.md            # Code review findings
@@ -329,6 +328,25 @@ Every setting lives in `config.py` and can be overridden with an environment var
 | `RAG_DOCUMENTS_DIR` | `documents/` | PDF input folder |
 | `RAG_VECTOR_STORE_DIR` | `vector_store/` | ChromaDB folder |
 | `RAG_COLLECTION_NAME` | `rag_documents` | ChromaDB collection |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | unset | Tracing is on only when both are set (see [Observability](#observability)) |
+| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | Langfuse instance; set it to a self-hosted one to keep traces in-house |
+| `LANGFUSE_TRACING_ENVIRONMENT` | `local` | Environment label in Langfuse |
+| `RAG_TRACING_CAPTURE_CONTENT` | off | Send questions, passages and answers unmasked (synthetic data only) |
+| `RAG_TRACING_HMAC_KEY` | unset | Key for the HMAC session reference; unset: traces carry no session reference |
+
+---
+
+## Observability
+
+Tracing is **off by default**. Without Langfuse keys the SDK is not even imported and the pipeline opens no
+connection, so nothing about your questions leaves the machine; a test enforces this (`tests/test_observability.py`).
+
+Setting `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` turns on one [Langfuse](https://langfuse.com) trace per
+question: retrieval statistics (chunks retrieved and sent, top score, refused, error kind), model name, token counts
+and timings. **Content is masked** before export: questions, passages, history and answers are replaced by
+`[redacted]`, every attribute not on an allowlist is dropped, and the session id is sent only as a keyed HMAC.
+Point `LANGFUSE_BASE_URL` at a self-hosted Langfuse instance and the traces stay on your own infrastructure too.
+Design and trade-offs: [DECISIONS.md D-027](DECISIONS.md).
 
 ---
 
