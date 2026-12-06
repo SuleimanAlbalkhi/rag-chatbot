@@ -807,3 +807,87 @@ No Dockerfile or compose setup in this project phase. Listed as a next step.
 **Consequences**
 - Still open for a Docker phase: a transitive lock file for the image's Python version (D-006) and an atomic
   `--reset` / store location on a volume (review M3, D-020).
+
+---
+
+## D-027 — Opt-in tracing with Langfuse, content masked by default
+
+- **Date:** 2026-12-06
+- **Status:** Accepted
+
+**Decision**
+`observability.py` adds Langfuse tracing, following the pattern of the owner's ticket-pipeline project:
+- **Off unless both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set.** Without them the SDK is never
+  imported and no connection is opened. `tests/test_observability.py` checks this in a fresh process with all socket
+  connections blocked, and checks that one key alone does not enable tracing.
+- One trace per `RAGPipeline.answer()` call: a root span `rag-answer` with retrieval statistics (`retrieved`, `sent`,
+  `top_score`, `refused`, `error_kind`) and the LangChain spans of prompt and Ollama call (model, token counts, timings).
+- **Masked by default:** an export hook (`mask_otel_spans`) replaces input/output attributes with `[redacted]` and
+  deletes every attribute that is not on an allowlist (fail-closed). The allowlist was recorded from a real run
+  (langfuse 5.3.0, qwen2.5:3b, in-memory exporter). `RAG_TRACING_CAPTURE_CONTENT=1` turns masking off.
+- **IDs only as HMAC:** the Streamlit session id is sent as a truncated HMAC-SHA256 with `RAG_TRACING_HMAC_KEY`;
+  without the key no session reference is sent (no fallback to a plain hash or the raw id).
+- Tracing errors never break an answer: they are logged with the error type only and the request runs untraced.
+- `langfuse==5.3.0` is pinned in `requirements.txt` (v5, because this project is on langchain-core 1.x).
+
+**Alternatives**
+- No tracing; logs only (previous state, listed as a limitation).
+- OpenTelemetry directly with a self-chosen backend.
+- LangSmith instead of Langfuse (a different tool from the one used in the ticket-pipeline project).
+- Tracing on by default with content.
+
+**Rationale**
+- The project's promise is "fully local, no data leaving your machine". Opt-in with no SDK import keeps it true for
+  everyone who does not set keys, and is testable.
+- Masked-by-default and an allowlist mean an operator who enables tracing does not leak document text or questions
+  by accident; a new attribute from an SDK update is dropped rather than sent.
+- Langfuse can be self-hosted (`LANGFUSE_BASE_URL`), so tracing can stay on the operator's infrastructure; it is the
+  same tool and pattern as in the ticket-pipeline project.
+- Retrieval statistics per request (top score, refused) are what the evaluation showed matters (E-000, E-002).
+
+**Consequences**
+- `RAGPipeline.answer()` gains an optional `session_id`; the core stays stateless.
+- With masking on, traces show *that* a request was refused or slow, not *why* in terms of content; debugging content
+  needs the local logs or a run with synthetic data and `RAG_TRACING_CAPTURE_CONTENT=1`.
+- The allowlist must be re-recorded after a Langfuse or LangChain upgrade; until then, new attributes are dropped.
+- The default `LANGFUSE_BASE_URL` is Langfuse Cloud (EU); masked metadata goes there once keys are set.
+
+---
+
+## D-028 — Docker: app in a container, Ollama on the host (supersedes D-026)
+
+- **Date:** 2026-12-06
+- **Status:** Accepted. Supersedes D-026 (Docker deferred); D-026 stays in the log as the earlier decision.
+
+**Decision**
+- `Dockerfile` (python:3.13-slim, non-root user, health check on Streamlit's `/_stcore/health`) runs the Streamlit
+  app; the same image runs ingestion (`docker compose run --rm app python ingest.py`).
+- `docker-compose.yml`: **Ollama stays on the host** and is reached via `host.docker.internal:11434`
+  (`extra_hosts: host-gateway`), as in the ticket-pipeline project. The ChromaDB store lives in the named volume
+  `chroma_data` (`/data/vector_store`); PDFs are mounted read-only from `./documents`. The port is bound to
+  `127.0.0.1` only.
+- The image sets `STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`, so the browser sends no Streamlit usage statistics.
+- Langfuse variables are passed through from `.env` with empty defaults, so tracing stays off (D-027).
+- CI builds the image on every push and runs a smoke test inside it (modules import, tracing off without keys).
+  The image is not pushed anywhere.
+
+**Alternatives**
+- Ollama as a second compose service (with GPU passthrough and model pulls in a volume).
+- Keep Docker deferred (D-026).
+- Separate images for ingestion and the app.
+
+**Rationale**
+- D-026 deferred Docker because it was already shown in another project. The README listed it as a gap, and a
+  reproducible start (one `docker compose` command, data in a volume) matters more to a reader than that argument.
+- Ollama on the host keeps GPU access simple on Windows and macOS (no GPU passthrough into a container), reuses the
+  models already pulled, and matches the ticket-pipeline setup.
+- A subdirectory of the volume as the store keeps `ingest.py --reset` working: it deletes and recreates
+  `/data/vector_store`, not the mount point itself.
+
+**Consequences**
+- On Linux, Ollama must listen on an address the container can reach (`OLLAMA_HOST=0.0.0.0`), which also exposes it
+  on the host's network interfaces; the README says so.
+- Still open from D-006 / D-020: no transitive lock file for the image's Python version, and `--reset` is not atomic
+  (review M3); stop the app container before `ingest.py --reset`.
+- The local (non-Docker) setup turns the statistics off through the committed `.streamlit/config.toml`; the rest of
+  `.streamlit/` (e.g. `secrets.toml`) stays git-ignored. `tests/test_streamlit_config.py` guards both settings.

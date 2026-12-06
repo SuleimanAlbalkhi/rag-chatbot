@@ -49,6 +49,11 @@ python ingest.py --reset --skip-failed   # ingest readable PDFs even if some fai
 # Start the chatbot UI (http://localhost:8501)
 streamlit run app.py
 
+# Docker (Ollama stays on the host; store in volume chroma_data; see DECISIONS.md D-028)
+docker compose build
+docker compose run --rm app python ingest.py
+docker compose up -d
+
 # Tests (offline, no Ollama needed) and lint
 pytest
 ruff check .
@@ -101,6 +106,13 @@ list of `(question, answer)` pairs.
 - Answers and source snippets go through `safe_markdown.neutralize_links` (images → alt text,
   links/URLs → inert code spans) before rendering.
 - Sidebar shows the configured models and retrieval settings.
+
+### Tracing (`observability.py`, opt-in)
+
+- Off unless `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are both set; then the SDK is not imported and no
+  connection is opened (tested in `tests/test_observability.py`). Keep it that way: never import `langfuse` elsewhere.
+- `answer()` runs inside `observability.trace_answer(session_id)`; content is masked by default, attributes are
+  allowlisted, the session id is sent only as an HMAC (`RAG_TRACING_HMAC_KEY`). See DECISIONS.md D-027.
 
 ### Error handling
 

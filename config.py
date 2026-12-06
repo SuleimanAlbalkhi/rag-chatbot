@@ -51,3 +51,20 @@ SCORE_THRESHOLD = _env_float("RAG_SCORE_THRESHOLD", 0.65)
 
 # Conversation
 MAX_HISTORY_TURNS = _env_int("RAG_MAX_HISTORY_TURNS", 10)
+
+# Tracing (Langfuse), opt-in. Off unless BOTH keys are set; then nothing is sent and the SDK is not imported.
+# See observability.py and DECISIONS.md D-027.
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
+# Langfuse Cloud EU by default; point it at a self-hosted instance to keep traces on your own infrastructure.
+LANGFUSE_BASE_URL = _env_str("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+LANGFUSE_TRACING_ENVIRONMENT = _env_str("LANGFUSE_TRACING_ENVIRONMENT", "local")
+# False (default): questions, passages and answers are masked before export; only timings, model names,
+# token counts and retrieval statistics leave the machine. True sends content: only for synthetic demo data.
+TRACING_CAPTURE_CONTENT = _env_bool("RAG_TRACING_CAPTURE_CONTENT", False)
+# Key for the session reference (HMAC-SHA256 of the session id). Empty: traces carry no session reference.
+TRACING_HMAC_KEY = os.getenv("RAG_TRACING_HMAC_KEY", "")
+
+
+def tracing_enabled() -> bool:
+    return bool(LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY)

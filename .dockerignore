@@ -1,0 +1,19 @@
+# Only requirements.txt and the application modules are copied; keep the build context small and secret-free.
+.git
+.github
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.streamlit
+.env
+*.env
+documents
+vector_store
+vector_store_*
+eval
+tests
+*.md

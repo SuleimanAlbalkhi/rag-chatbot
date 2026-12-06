@@ -1,0 +1,5 @@
+# Committed on purpose (everything else in .streamlit/, e.g. secrets.toml, stays git-ignored).
+# Streamlit sends usage statistics from the browser by default; turned off to keep the
+# "no data leaving your machine" promise. See DECISIONS.md D-028.
+[browser]
+gatherUsageStats = false

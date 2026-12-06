@@ -32,24 +32,39 @@ The project is as much about **measuring** a small local RAG system honestly as 
 
 ## Evaluation
 
+### What the evaluation shows
+
+1. **Unanswerable questions are refused instead of answered with an invented fact:** 6 / 7 on the held-out set,
+   14 / 15 on the dev set. Most of them are near misses, where the topic is in the documents but the asked fact is not.
+2. **Ranking is the retrieval bottleneck.** The right page is often retrieved but ranked low: on the holdout,
+   Recall@10 is 11 / 18 while Recall@1 is 3 / 18 (MRR 0.341, n = 18). Questions that need two passages are rarely
+   covered in full (Recall@10 2 / 5 on the holdout, 1 / 10 on dev).
+3. **The similarity threshold does not separate near misses.** Scores of answerable and unanswerable questions
+   overlap: on the holdout, the threshold alone refuses 1 / 7 unanswerable questions at 0.65, and still 1 / 7 at 0.75,
+   where it already refuses 12 / 18 answerable ones.
+4. **The refusals come from the `NO_ANSWER` instruction in the prompt:** end to end 6 / 7 unanswerable questions
+   are refused, against 1 / 7 by the threshold. The same instruction makes the 3B generator over-cautious: it also
+   refuses 7 / 18 answerable holdout questions, the largest loss in the results.
+
 ### Final result: held-out test set
 
 25 questions never used during development (18 answerable, 7 unanswerable), run once with the frozen
 configuration (qwen2.5:3b at temperature 0, nomic-embed-text, cosine threshold 0.65, top 10).
-Source: [`eval/runs/holdout/RESULTS.md`](eval/runs/holdout/RESULTS.md).
+Source: [`eval/runs/holdout/RESULTS.md`](eval/runs/holdout/RESULTS.md). Shares with a base below 30 are given as
+fractions only.
 
 | Metric | Holdout (25) | Dev, for context (50) |
 |---|---|---|
-| **Unanswerable questions refused** | **6 of 7 (86%)** | 14 of 15 (93%) |
-| **Answerable questions refused (false refusals)** | **7 of 18 (39%)** | 6 of 35 (17%) |
-| Answerable questions answered | 11 of 18 (61%) | 29 of 35 (83%) |
-| **Answers judged correct** (of answered) | **5 of 11 (45%)** | 14 of 29 (48%) |
-| Answers judged faithful to retrieved passages (judge-only) | 7 of 11 (64%) | 16 of 29 (55%) |
-| Retrieval Recall@5 (answerable) | 8 of 18 (44%) | 19 of 35 (54%) |
-| Retrieval Recall@10 (answerable) | 11 of 18 (61%) | 22 of 35 (63%) |
-| Retrieval MRR | 0.341 | 0.482 |
-| Recall@10, multi-passage questions | 2 of 5 (40%) | 1 of 10 (10%) |
-| Errors | 0 of 25 | 0 of 50 |
+| **Unanswerable questions refused** | **6 / 7** | 14 / 15 |
+| **Answerable questions refused (false refusals)** | **7 / 18** | 6 / 35 (17%) |
+| Answerable questions answered | 11 / 18 | 29 / 35 (83%) |
+| **Answers judged correct** (of answered) | **5 / 11** | 14 / 29 |
+| Answers judged faithful to retrieved passages (judge-only) | 7 / 11 | 16 / 29 |
+| Retrieval Recall@5 (answerable; n = 18 / 35) | 8 / 18 | 19 / 35 (54%) |
+| Retrieval Recall@10 (answerable; n = 18 / 35) | 11 / 18 | 22 / 35 (63%) |
+| Retrieval MRR (answerable; n = 18 / 35) | 0.341 | 0.482 |
+| Recall@10, multi-passage questions (n = 5 / 10) | 2 / 5 | 1 / 10 |
+| Errors | 0 / 25 | 0 / 50 |
 | Latency per question (median / p95) | 2.9 s / 8.2 s | 3.8 s / 8.8 s |
 
 Dev numbers come from [`eval/runs/baseline/RESULTS.md`](eval/runs/baseline/RESULTS.md). The dev set was used to
@@ -61,7 +76,7 @@ percentage points, so small differences between the columns are noise.
 
 Answer correctness is scored by an LLM judge (Claude via the Claude Code CLI, blind, no tools, binary rubric).
 Requested as `sonnet`, the CLI reported the model **`claude-opus-5-5`** for every verdict. On 10 dev answers labelled
-by hand, the judge's `correct` verdict agreed **9 of 10, Cohen's kappa 0.80**. The one disagreement shows the judge is
+by hand, the judge's `correct` verdict agreed **9 / 10, Cohen's kappa 0.80**. The one disagreement shows the judge is
 slightly **more lenient**: it accepted an answer that gave the GDPR's 72-hour breach rule but left out its
 exception. The `faithful` verdict was not human-labelled and is **judge-only**.
 
@@ -86,18 +101,14 @@ exception. The `faithful` verdict was not human-labelled and is **judge-only**.
 
 ## Key findings
 
-- **The similarity threshold cannot separate near-miss questions.** Scores of answerable and unanswerable
-  questions overlap: on the holdout, the threshold alone refuses 1 of 7 unanswerable questions at 0.65, and raising
-  it to 0.75 still refuses only 1 of 7 while already refusing 12 of 18 answerable ones. Almost all correct
-  refusals come from the generator's explicit `NO_ANSWER` (6 of 7 end to end vs. 1 of 7 by threshold).
-- **The system is cautious.** It rarely invents an answer to an unanswerable question (1 of 7 holdout, 1 of 15 dev
-  were answered), but it often refuses answerable ones (7 of 18 holdout, 6 of 35 dev), and only about half of the
-  answers it gives are judged fully correct.
-- **The bottleneck is ranking and multi-passage questions.** The right page is often retrieved but ranked low
-  (holdout Recall@10 61% vs. Recall@1 17%, MRR 0.341). Questions that need two passages are rarely fully covered
-  (Recall@10 1 of 10 on dev, 2 of 5 on holdout).
+The threshold, ranking and refusal results are summarized under [What the evaluation shows](#what-the-evaluation-shows).
+Two further findings:
+
+- **About half of the given answers are fully correct.** The judge accepted 5 / 11 answered holdout questions and
+  14 / 29 on dev; typical failures are missing facts in multi-passage answers and wrong article numbers
+  ([EXPERIMENTS.md](EXPERIMENTS.md) E-000).
 - **nomic-embed-text task prefixes were measured and rejected.** With `search_document:` / `search_query:` prefixes,
-  dev Recall@5 fell from 19 to 17 of 35 and MRR from 0.482 to 0.414
+  dev Recall@5 fell from 19 / 35 to 17 / 35 and MRR from 0.482 to 0.414
   ([`eval/runs/prefixes/RESULTS.md`](eval/runs/prefixes/RESULTS.md), EXPERIMENTS.md E-001). The option remains,
   off by default.
 
@@ -105,31 +116,38 @@ exception. The `faithful` verdict was not human-labelled and is **judge-only**.
 
 ## Limitations
 
-- **Small, synthetic test sets:** 50 dev and 25 holdout questions, generated with Claude rather than collected from
-  real users; automatic checks and a review make them accurate, not representative. Differences of a few points
-  are noise.
-- **3B generator:** qwen2.5:3b is fast and local but over-cautious and often incomplete on multi-part questions.
-- **Prompt injection is mitigated, not fixed:** documents are delimited and treated as untrusted, links are rendered
-  inert, but a strong instruction planted in a PDF still steers the 3B model ([DECISIONS.md D-015](DECISIONS.md)).
-  Only ingest trusted PDFs.
-- **Questions come mostly from articles:** recitals and annexes are covered less.
-- **Cross-lingual weakness:** German questions over the English documents get lower retrieval scores; the test sets
-  are English only.
-- **No tracing or monitoring:** there is no request tracing, logging of retrieval scores per request, or usage
-  telemetry beyond the evaluation runs.
-- Follow-up questions are retrieved on their own wording (no query rewriting), and scanned PDFs need OCR.
+- **Small, synthetic test sets.** The questions were generated with Claude and verified against the PDFs, not
+  collected from real users, so they are accurate but not representative. 50 dev and 25 holdout questions; one
+  holdout item is 6 or 14 percentage points. Next step: a new, larger test set (the holdout set has been used).
+- **3B generator.** A 3B model keeps memory low on local hardware (qwen2.5:3b: about 3.1 GB at an 8192-token
+  context, [D-017](DECISIONS.md)), but it is
+  over-cautious and often incomplete on multi-part questions: it refuses 7 / 18 answerable holdout questions, and
+  0 / 8 answered multi-passage dev questions were judged correct. Next step: a 7B–8B generator.
+- **Prompt injection.** Mitigated by a system prompt that marks passages as untrusted data, delimited passages with
+  tag-like text stripped, and links and images rendered inert in the UI; like in any LLM system, not fully
+  preventable. A strong instruction planted in a PDF still steered the 3B model in 5 / 5 tries
+  ([DECISIONS.md D-015](DECISIONS.md), [D-018](DECISIONS.md)). Only ingest trusted PDFs.
+- **Coverage of the test sets.** Questions were generated mostly from articles; 12 / 50 dev items cite a recital, and
+  annexes appear only as EHDS Annex I.
+- **German questions.** The corpus is English, so a German question is cross-lingual retrieval (German query
+  against English chunks, [DECISIONS.md D-002](DECISIONS.md)). On a small synthetic test PDF, relevant German
+  questions scored a cosine similarity of 0.46–0.49, below the 0.65 threshold and below off-topic questions
+  ([D-014](DECISIONS.md)); the test sets are English only, so this is not measured on the regulations. Next step:
+  German test questions before any change.
+- **Follow-up questions and scanned PDFs.** Retrieval uses only the current question's wording (no query rewriting),
+  so a follow-up such as "and paragraph 2?" is retrieved without its context; this is not measured yet. PDFs are
+  read with pypdf without OCR, so scanned PDFs need OCR first. Next step: query rewriting with multi-turn test cases.
 
 ---
 
 ## Next steps
 
-- **Hybrid search** (BM25 + embeddings): legal text is full of exact terms and article numbers that keyword search
-  finds well.
-- **Reranker** (cross-encoder) on the top candidates, to fix ranking.
-- **Larger generator** (e.g. 7B–8B) to reduce false refusals and incomplete answers.
-- **Query rewriting** for follow-up questions and multi-passage questions.
-- **MCP server** exposing the stateless `answer()` API ([DECISIONS.md D-025](DECISIONS.md)).
-- **Docker** setup with Ollama as a service ([DECISIONS.md D-026](DECISIONS.md)).
+1. **Hybrid retrieval (BM25 + embeddings) and a cross-encoder reranker**, to fix ranking: legal text is full of exact
+   terms and article numbers that keyword search finds well. Confirmed on a new test set, because the current
+   holdout set has been used.
+2. **MCP server** over the stateless `answer()` function ([DECISIONS.md D-025](DECISIONS.md)).
+3. **Larger generator model** (7B–8B) to reduce false refusals and incomplete answers.
+4. **Query rewriting** for follow-up questions and multi-passage questions.
 
 Each change should be tried on the dev set first and confirmed on a new, unseen test set.
 
@@ -184,6 +202,8 @@ Each change should be tried on the dev set first and confirmed on a new, unseen 
 | UI             | Streamlit                            |
 | Evaluation     | own harness, Claude Code CLI judge   |
 | Tests / lint   | pytest, ruff, GitHub Actions         |
+| Deployment     | Docker Compose (Ollama on the host)  |
+| Tracing        | Langfuse, opt-in, content masked     |
 
 Design highlights: a **stateless core** (`RAGPipeline.answer(question, history=None)` returns
 `Result(answer, refused, sources, chunks, error)`), **explicit refusals** (`NO_ANSWER` → `refused=True`, no
@@ -203,8 +223,11 @@ rag-chatbot/
 ├── models.py            # Ollama model and vector-store factories, startup model check
 ├── config.py            # All settings, overridable with RAG_* environment variables
 ├── safe_markdown.py     # Neutralizes links/images before rendering model output
+├── observability.py     # Opt-in Langfuse tracing with masked content (off without keys)
 ├── eval/                # Test sets, verifier, run/report/judge scripts, runs/ with all results
 ├── tests/               # Offline test suite (no Ollama needed)
+├── Dockerfile           # App image (Ollama stays on the host)
+├── docker-compose.yml   # App + ChromaDB volume, Ollama via host.docker.internal
 ├── REVIEW.md            # Code review findings
 ├── DECISIONS.md         # Decision log
 ├── EXPERIMENTS.md       # Evaluation runs and results
@@ -217,19 +240,44 @@ rag-chatbot/
 
 ## Setup
 
-### Prerequisites
+Two ways to run it: with Docker (below), or locally with Python (steps 1–5). Both use Ollama on your machine.
+
+### Quick start with Docker
+
+Ollama runs on the host, the app in a container; the ChromaDB data lives in a Docker volume.
+
+```bash
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+git clone https://github.com/SuleimanAlbalkhi/rag-chatbot.git
+cd rag-chatbot
+# put your PDFs into documents/
+docker compose build
+docker compose run --rm app python ingest.py     # add --reset to rebuild
+docker compose up -d                             # http://localhost:8501
+```
+
+The container reaches Ollama at `host.docker.internal:11434`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`
+so the container can reach it. The port is bound to `127.0.0.1` only. Design: [DECISIONS.md D-028](DECISIONS.md).
+
+Streamlit sends usage statistics from the browser by default; this project turns them off in both setups
+(`.streamlit/config.toml` locally, an environment variable in the image).
+
+### Local setup with Python
+
+#### Prerequisites
 
 - Python 3.12+ (tested on 3.13 and 3.14)
 - [Ollama](https://ollama.com/download) installed and running locally
 
-### 1. Pull required models
+#### 1. Pull required models
 
 ```bash
 ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 ```
 
-### 2. Clone and install
+#### 2. Clone and install
 
 ```bash
 git clone https://github.com/SuleimanAlbalkhi/rag-chatbot.git
@@ -239,11 +287,11 @@ source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### 3. Add your documents
+#### 3. Add your documents
 
 Place one or more text-based `.pdf` files into the `documents/` folder. Scanned PDFs need OCR first.
 
-### 4. Build the vector store
+#### 4. Build the vector store
 
 ```bash
 python ingest.py
@@ -263,7 +311,7 @@ python ingest.py --reset --skip-failed
 
 Stop the Streamlit app before `--reset`; on Windows the open store cannot be deleted.
 
-### 5. Start the app
+#### 5. Start the app
 
 ```bash
 streamlit run app.py
@@ -308,6 +356,25 @@ Every setting lives in `config.py` and can be overridden with an environment var
 | `RAG_DOCUMENTS_DIR` | `documents/` | PDF input folder |
 | `RAG_VECTOR_STORE_DIR` | `vector_store/` | ChromaDB folder |
 | `RAG_COLLECTION_NAME` | `rag_documents` | ChromaDB collection |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | unset | Tracing is on only when both are set (see [Observability](#observability)) |
+| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | Langfuse instance; set it to a self-hosted one to keep traces in-house |
+| `LANGFUSE_TRACING_ENVIRONMENT` | `local` | Environment label in Langfuse |
+| `RAG_TRACING_CAPTURE_CONTENT` | off | Send questions, passages and answers unmasked (synthetic data only) |
+| `RAG_TRACING_HMAC_KEY` | unset | Key for the HMAC session reference; unset: traces carry no session reference |
+
+---
+
+## Observability
+
+Tracing is **off by default**. Without Langfuse keys the SDK is not even imported and the pipeline opens no
+connection, so nothing about your questions leaves the machine; a test enforces this (`tests/test_observability.py`).
+
+Setting `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` turns on one [Langfuse](https://langfuse.com) trace per
+question: retrieval statistics (chunks retrieved and sent, top score, refused, error kind), model name, token counts
+and timings. **Content is masked** before export: questions, passages, history and answers are replaced by
+`[redacted]`, every attribute not on an allowlist is dropped, and the session id is sent only as a keyed HMAC.
+Point `LANGFUSE_BASE_URL` at a self-hosted Langfuse instance and the traces stay on your own infrastructure too.
+Design and trade-offs: [DECISIONS.md D-027](DECISIONS.md).
 
 ---
 
@@ -320,17 +387,14 @@ ruff check .
 ruff format .
 ```
 
-CI (GitHub Actions) runs lint, format check and tests on Python 3.12 and 3.13.
-
----
-
-## Related Project
-
-For a production-ready, multi-tenant version with authentication, PostgreSQL + pgvector, and a Next.js frontend:
-→ [Full-Stack RAG SaaS Platform](https://github.com/SuleimanAlbalkhi/Full-Stack-rag-chatbot)
+CI (GitHub Actions) runs lint, format check and tests on Python 3.12 and 3.13, and builds the Docker image.
 
 ---
 
 ## License
 
 MIT
+
+---
+
+**Suleiman Albalkhi** · AI Engineering & Process Automation

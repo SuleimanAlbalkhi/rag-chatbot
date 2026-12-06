@@ -1,6 +1,9 @@
+import uuid
+
 import streamlit as st
 
 import config
+import observability
 from models import ModelUnavailableError
 from rag_pipeline import RAGPipeline, VectorStoreError
 from safe_markdown import neutralize_links
@@ -30,6 +33,9 @@ except Exception as e:
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "session_id" not in st.session_state:
+    # Groups the traces of one conversation when tracing is on; sent only as an HMAC (observability.py).
+    st.session_state.session_id = uuid.uuid4().hex
 
 
 def chat_history() -> list[tuple[str, str]]:
@@ -66,6 +72,7 @@ with st.sidebar:
     st.markdown(f"**Embeddings:** `{config.EMBED_MODEL}`")
     st.markdown(f"**Vector store:** ChromaDB, collection `{config.COLLECTION_NAME}`")
     st.markdown(f"**Retrieval:** top {config.TOP_K}, cosine ≥ {config.SCORE_THRESHOLD:.2f}")
+    st.markdown(f"**Tracing:** {observability.tracing_status()}")
     st.divider()
     if st.button("🗑️ Reset conversation"):
         st.session_state.messages = []
@@ -88,7 +95,7 @@ if user_input:
 
     with st.chat_message("assistant"):
         with st.spinner("Thinking..."):
-            result = pipeline.answer(user_input, history)
+            result = pipeline.answer(user_input, history, session_id=st.session_state.session_id)
         st.markdown(ERROR_MESSAGE if result.error else neutralize_links(result.answer))
         render_sources(result.sources)
 
